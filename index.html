@@ -30,8 +30,9 @@
         }
 
         /* 
-           scale(1.15) crops out edge watermarks, titles, and logos.
-           pointer-events: none blocks all hover buttons and clicks.
+           scale(1.22) pushes YouTube's top title bar, bottom watermark,
+           and corner buttons outside the visible screen.
+           Increase to 1.28 if any YouTube edge elements are still visible.
         */
         #player {
             position: absolute;
@@ -39,7 +40,7 @@
             left: 50%;
             width: 100%;
             height: 100%;
-            transform: translate(-50%, -50%) scale(1.15);
+            transform: translate(-50%, -50%) scale(1.22);
             border: none;
             pointer-events: none;
             opacity: 0;
@@ -81,10 +82,174 @@
     <div id="fullscreen-trigger" title="Click once to enter fullscreen"></div>
 
     <script>
-        // Replace with Pictet Group's UC... channel ID
+        // 1. Replace with Pictet Group's UC... channel ID (24 characters, starts with UC)
         const CHANNEL_ID = 'YOUR_CHANNEL_ID_HERE';
+
+        // 2. Fallback video IDs in case the RSS feed is temporarily blocked
+        const FALLBACK_IDS = [
+            'onpJTqkeJsE', // Video 1 (your original Short)
+            'onpJTqkeJsE', // Replace with 2nd Short ID if desired
+            'onpJTqkeJsE'  // Replace with 3rd Short ID if desired
+        ];
+
         const RSS_URL = `https://www.youtube.com/feeds/videos.xml?channel_id=${CHANNEL_ID}`;
         const API_URL = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(RSS_URL)}`;
 
         let videoIds = [];
-        let currentIndex = 
+        let currentIndex = 0;
+        let player;
+        let isSwitching = false;
+
+        // One-click true fullscreen for the Samsung screen
+        const trigger = document.getElementById('fullscreen-trigger');
+        trigger.addEventListener('click', () => {
+            const elem = document.documentElement;
+            if (elem.requestFullscreen) {
+                elem.requestFullscreen();
+            } else if (elem.webkitRequestFullscreen) {
+                elem.webkitRequestFullscreen();
+            }
+            trigger.style.display = 'none';
+        });
+
+        async function fetchLatestShorts() {
+            // If CHANNEL_ID wasn't filled in yet, use fallback immediately
+            if (!CHANNEL_ID || CHANNEL_ID === 'YOUR_CHANNEL_ID_HERE') {
+                console.warn('No CHANNEL_ID set — using fallback list.');
+                videoIds = [...FALLBACK_IDS];
+                loadYouTubeAPI();
+                return;
+            }
+
+            try {
+                const response = await fetch(API_URL);
+                const data = await response.json();
+
+                if (data.items && data.items.length > 0) {
+                    const shortsOnly = data.items.filter(item => item.link && item.link.includes('/shorts/'));
+                    const sourceList = shortsOnly.length >= 3 ? shortsOnly : data.items;
+
+                    videoIds = sourceList.slice(0, 3).map(item => {
+                        if (item.guid && item.guid.includes(':video:')) {
+                            return item.guid.split(':video:')[1];
+                        }
+                        const match = item.link.match(/(?:shorts\/|v=)([a-zA-Z0-9_-]{11})/);
+                        return match ? match[1] : null;
+                    }).filter(Boolean);
+                }
+            } catch (err) {
+                console.error('RSS fetch failed, using fallback:', err);
+            }
+
+            if (videoIds.length === 0) {
+                videoIds = [...FALLBACK_IDS];
+            }
+
+            loadYouTubeAPI();
+        }
+
+        function loadYouTubeAPI() {
+            const tag = document.createElement('script');
+            tag.src = "https://www.youtube.com/iframe_api";
+            const firstScriptTag = document.getElementsByTagName('script')[0];
+            firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+        }
+
+        function onYouTubeIframeAPIReady() {
+            player = new YT.Player('player', {
+                videoId: videoIds[currentIndex],
+                playerVars: {
+                    'autoplay': 1,
+                    'mute': 1,
+                    'controls': 0,
+                    'disablekb': 1,
+                    'fs': 0,
+                    'cc_load_policy': 0,   // Turn off closed captions
+                    'cc_lang_pref': 'none',// Avoid auto-selecting a caption language
+                    'iv_load_policy': 3,   // Hide annotations
+                    'modestbranding': 1,
+                    'rel': 0,
+                    'playsinline': 1
+                },
+                events: {
+                    'onReady': onPlayerReady,
+                    'onStateChange': onPlayerStateChange
+                }
+            });
+        }
+
+        function killSubtitles() {
+            try {
+                if (player) {
+                    if (typeof player.unloadModule === 'function') {
+                        player.unloadModule('captions');
+                        player.unloadModule('cc');
+                    }
+                    if (typeof player.setOption === 'function') {
+                        player.setOption('captions', 'track', {});
+                        player.setOption('cc', 'track', {});
+                    }
+                }
+            } catch (e) {}
+        }
+
+        function nextVideo() {
+            if (isSwitching || videoIds.length <= 1) return;
+            isSwitching = true;
+
+            const playerEl = document.getElementById('player');
+            playerEl.classList.remove('visible');
+
+            setTimeout(() => {
+                currentIndex = (currentIndex + 1) % videoIds.length;
+                player.loadVideoById(videoIds[currentIndex]);
+                isSwitching = false;
+            }, 350);
+        }
+
+        function onPlayerReady(event) {
+            event.target.playVideo();
+            killSubtitles();
+
+            // Check every 300ms to:
+            // 1. Keep subtitles disabled
+            // 2. Fade out and advance ~0.8s before the video ends (hides end screen)
+            setInterval(() => {
+                if (!player || typeof player.getDuration !== 'function') return;
+
+                killSubtitles();
+
+                const duration = player.getDuration();
+                const currentTime = player.getCurrentTime();
+
+                if (duration > 0 && currentTime >= duration - 0.8 && !isSwitching) {
+                    nextVideo();
+                }
+            }, 300);
+        }
+
+        function onPlayerStateChange(event) {
+            const playerEl = document.getElementById('player');
+
+            if (event.data === YT.PlayerState.PLAYING) {
+                killSubtitles();
+                // Wait briefly for YouTube's initial title overlay to vanish before showing
+                setTimeout(() => {
+                    playerEl.classList.add('visible');
+                }, 600);
+            } else if (event.data === YT.PlayerState.BUFFERING) {
+                playerEl.classList.remove('visible');
+            } else if (event.data === YT.PlayerState.ENDED) {
+                nextVideo();
+            }
+        }
+
+        // Refresh every 6 hours to pull in newly published Shorts
+        setInterval(() => {
+            location.reload();
+        }, 6 * 60 * 60 * 1000);
+
+        fetchLatestShorts();
+    </script>
+</body>
+</html>
