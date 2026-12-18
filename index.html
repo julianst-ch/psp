@@ -29,15 +29,25 @@
             background-color: #000000;
         }
 
+        /* 
+           Scale up slightly (1.12) to crop out any remaining YouTube 
+           watermark, title bar, or edge icons that YouTube forces on embeds.
+        */
         #player {
             position: absolute;
             top: 50%;
             left: 50%;
             width: 100%;
             height: 100%;
-            transform: translate(-50%, -50%);
+            transform: translate(-50%, -50%) scale(1.12);
             border: none;
-            pointer-events: none; /* Prevents hover UI and accidental clicks */
+            pointer-events: none; /* Disables all hover UI, buttons, and clicks */
+            opacity: 0;           /* Hidden during load/transitions to hide YouTube UI */
+            transition: opacity 0.4s ease;
+        }
+
+        #player.visible {
+            opacity: 1;
         }
 
         /* 
@@ -80,23 +90,10 @@
 
         let currentIndex = 0;
         let player;
+        let fadeOutTimer;
 
         // Click anywhere once on the Samsung screen to enter true fullscreen
         const trigger = document.getElementById('fullscreen-trigger');
         trigger.addEventListener('click', () => {
             const elem = document.documentElement;
-            if (elem.requestFullscreen) {
-                elem.requestFullscreen();
-            } else if (elem.webkitRequestFullscreen) {
-                elem.webkitRequestFullscreen();
-            }
-            trigger.style.display = 'none';
-        });
-
-        // Load the YouTube IFrame Player API asynchronously
-        const tag = document.createElement('script');
-        tag.src = "https://www.youtube.com/iframe_api";
-        const firstScriptTag = document.getElementsByTagName('script')[0];
-        firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
-
-        function onYou
+            if
