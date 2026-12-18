@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Samsung Screen 3-Video Feed</title>
+    <title>Pictet Group - Latest 3 Shorts</title>
     <style>
         * {
             margin: 0;
@@ -30,8 +30,8 @@
         }
 
         /* 
-           Scale up slightly (1.12) to crop out any remaining YouTube 
-           watermark, title bar, or edge icons that YouTube forces on embeds.
+           scale(1.15) crops out edge watermarks, titles, and logos.
+           pointer-events: none blocks all hover buttons and clicks.
         */
         #player {
             position: absolute;
@@ -39,10 +39,10 @@
             left: 50%;
             width: 100%;
             height: 100%;
-            transform: translate(-50%, -50%) scale(1.12);
+            transform: translate(-50%, -50%) scale(1.15);
             border: none;
-            pointer-events: none; /* Disables all hover UI, buttons, and clicks */
-            opacity: 0;           /* Hidden during load/transitions to hide YouTube UI */
+            pointer-events: none;
+            opacity: 0;
             transition: opacity 0.4s ease;
         }
 
@@ -63,7 +63,7 @@
         }
         */
 
-        /* Invisible overlay to trigger true browser fullscreen on one tap/click */
+        /* Tap/click anywhere once to enter true browser fullscreen */
         #fullscreen-trigger {
             position: fixed;
             inset: 0;
@@ -75,25 +75,16 @@
 </head>
 <body>
 
-    <div class="video-container" id="container">
+    <div class="video-container">
         <div id="player"></div>
     </div>
     <div id="fullscreen-trigger" title="Click once to enter fullscreen"></div>
 
     <script>
-        // Add your 3 latest YouTube Short / Video IDs here
-        const videoIds = [
-            'onpJTqkeJsE', // Video 1
-            'VIDEO_ID_2',  // Video 2
-            'VIDEO_ID_3'   // Video 3
-        ];
+        // Replace with Pictet Group's UC... channel ID
+        const CHANNEL_ID = 'YOUR_CHANNEL_ID_HERE';
+        const RSS_URL = `https://www.youtube.com/feeds/videos.xml?channel_id=${CHANNEL_ID}`;
+        const API_URL = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(RSS_URL)}`;
 
-        let currentIndex = 0;
-        let player;
-        let fadeOutTimer;
-
-        // Click anywhere once on the Samsung screen to enter true fullscreen
-        const trigger = document.getElementById('fullscreen-trigger');
-        trigger.addEventListener('click', () => {
-            const elem = document.documentElement;
-            if
+        let videoIds = [];
+        let currentIndex = 
